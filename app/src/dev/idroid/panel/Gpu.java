@@ -65,6 +65,8 @@ final class Gpu {
         try {
             installBundle(c, new File(home, "root/System/Library/Extensions/reims-graphics.bundle"));
             log.delete();
+            BootLog.line(c, "gpu host starting");
+            BootLog.follow(c, log, "gpu-host.log");
             for (boolean turnip : drivers(c, home)) {
                 // The frames go to this app's window through the relay the package carries for a
                 // host of another user (the development boot's): for this one it only connects.
@@ -82,6 +84,7 @@ final class Gpu {
                 // It listens once it has its device: a moment where there is one.
                 if (listens(p, log, from, SOCKET)) {
                     Log.i(TAG, "the GPU's host is up (" + (turnip ? "Turnip" : "the device's driver") + ")");
+                    BootLog.line(c, "gpu host is up (hardware rendering)");
                     remember(c, home, turnip);
                     return options(c);
                 }
@@ -91,8 +94,10 @@ final class Gpu {
                 if (!ended) break;
             }
             Log.w(TAG, "no GPU's host (files/gpu-host.log): drawing on the CPU");
+            BootLog.line(c, "gpu host did not start: drawing on the CPU (see gpu-host.log)")
         } catch (IOException | InterruptedException e) {
             Log.w(TAG, "no GPU's host: drawing on the CPU", e);
+            BootLog.line(c, "gpu host error: " + e);
         }
         return Collections.emptyList();
     }

@@ -50,6 +50,13 @@ final class Kernel {
         cmd.add(new File(home, "root").getPath());
         cmd.add("--battery-socket");
         cmd.add(BatteryLink.socketPath(c).getPath());
+        // Debug builds: logging of loader decisions and unimplemented calls, the kinds
+        // that tell why a boot does not get going (when the ikernel.args file has no
+        // --log of its own). Everything else of it goes on as it did.
+        java.util.List<String> args = lines(new File(home, "ikernel.args"));
+        boolean hasLog = false;
+        for (String a : args) hasLog |= a.equals("--log") || a.startsWith("--log=");
+        if (!hasLog) { cmd.add("--log"); cmd.add("missing,load"); }
         GuestFiles.install(c, new File(home, "root"));  // the speaker's driver, the app installer, an 8-bit framebuffer
         java.util.List<String> gpu = Gpu.start(c, home);  // hardware rendering, where the GPU's host starts
         cmd.addAll(gpu);
@@ -65,7 +72,7 @@ final class Kernel {
             cmd.add("--guest-env");
             cmd.add("CA_DISABLE_ASYNCHRONOUS=1");
         }
-        cmd.addAll(lines(new File(home, "ikernel.args")));
+        cmd.addAll(args);
         java.util.List<String> program = lines(new File(home, "ikernel.run"));
         if (program.isEmpty()) cmd.add("/sbin/launchd"); else cmd.addAll(program);
         try {
@@ -75,9 +82,13 @@ final class Kernel {
                     .redirectOutput(new File(home, "ikernel.log"))
                     .start();
             Log.i(TAG, "booted: " + ikernel);
+            BootLog.line(c, "boot: ikernel started");
+            BootLog.line(c, "boot: command " + cmd);
+            BootLog.follow(c, new File(home, "ikernel.log"), "ikernel.log");
             return State.RUNNING;
         } catch (IOException e) {
             Log.e(TAG, "cannot start ikernel", e);
+            BootLog.line(c, "boot: cannot start ikernel: " + e);
             return State.FAILED;
         }
     }

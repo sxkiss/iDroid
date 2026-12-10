@@ -89,6 +89,7 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
     private final Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final int[] pointerOfFinger = new int[MAX_FINGERS];
     private boolean waking;            // main thread: the touch under way is the side button
+    private volatile boolean loggedConnected;  // boot.log says a change of the link, not each one
     private volatile String status = "", statusDetail = "";  // none for an ordinary boot
     private PanelLink link;
 
@@ -404,11 +405,17 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
         if (!isConnected) java.util.Arrays.fill(pointerOfFinger, -1);
         draw();
         post(this::keepMoving);
+        if (isConnected != loggedConnected) {  // a change, not each callback (they repeat)
+            loggedConnected = isConnected;
+            BootLog.line(getContext().getApplicationContext(),
+                    "panel link " + (isConnected ? "connected" : "disconnected"));
+        }
         refreshGestureExclusion();
     }
 
     /** Whether iOS's Home Screen is up, its boot screen gone (HomeReady). Any thread. */
     void onReady(boolean isReady) {
+        if (isReady) BootLog.line(getContext().getApplicationContext(), "iOS: Home Screen is up");
         synchronized (lock) {
             long now = SystemClock.uptimeMillis();
             boolean wasUp = up(now);
