@@ -57,7 +57,6 @@ struct Proc {
   uint32_t execs;                 // EVFILT_PROC: images entered (NOTE_EXEC)
   uint32_t forks;                 // children created (NOTE_FORK)
   char path[256];
-  char container[kContainerSize];
   Cred cred;                      // inherited by spawned children
   uint32_t persona;               // kNoPersona, or the persona it was spawned into (inherited)
   bool task_gone;                 // its task (port space) has been destroyed

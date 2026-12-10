@@ -1321,6 +1321,7 @@ Sys bsd(Ctx& c, int n, const uint64_t* a) {
         memset(gp<uint8_t>(result), 0, 4);
         return Sys::ok();
       }
+      if (policy && strcmp(policy, "Sandbox") == 0 && call == 4) {
         // sandbox_container_path_for_pid / _for_audit_token: {pid, pidversion, buffer, size,
         // is_audit_token}. Real XNU returns ENOTSUP when the process has no container, and
         // writes the container path + returns 0 when it does.
@@ -1343,8 +1344,6 @@ Sys bsd(Ctx& c, int n, const uint64_t* a) {
         memcpy(args, gp<uint8_t>(a[2]), sizeof args);
         if (args[2] && vm::range_in_guest(args[2], 1))
           proc::set_container(static_cast<int32_t>(args[0]), gstr(args[2]));
-        return Sys::ok();
-      }
         return Sys::ok();
       }
       if (policy && strcmp(policy, "Sandbox") == 0 && (call == 0 || call == 1 || call == 0x1e)) {
