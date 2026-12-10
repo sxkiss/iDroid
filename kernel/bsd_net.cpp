@@ -351,6 +351,30 @@ bool net_call(int n, const uint64_t* a, Sys* out) {
       else *out = n == B_bind ? host(bind(fd, addr.ptr(), addr.len)) : connect_socket(fd, addr);
       return true;
     }
+    // accept(fd, addr*, addrlen*): Darwin's shape is accept's, with the address length
+    // passed by pointer as here (accept's on Linux too). A listener of ours is never
+    // non-blocking for the guest's sake, so the plain accept does.
+    case B_accept: case B_accept_nocancel: {
+      Address addr;
+      socklen_t* glen = a[2] ? gp<socklen_t>(a[2]) : nullptr;
+      sockaddr* out_addr = nullptr;
+      if (a[1] && glen) {
+        if (!vm::range_in_guest(a[2], 4) ||
+            !vm::range_in_guest(a[1], std::min(*glen, 28u))) {
+          *out = Sys::fail(d::EFAULT_);
+          return true;
+        }
+        out_addr = addr.ptr();
+        addr.len = *glen;
+      }
+      int c;
+      do {
+        c = static_cast<int>(accept(fd, out_addr, out_addr ? &addr.len : nullptr));
+      } while (c < 0 && errno == EINTR);
+      if (c >= 0 && out_addr) addr.write(a[1] ? gp<void>(a[1]) : nullptr, glen);
+      *out = host(c);
+      return true;
+    }
     case B_getsockname: case B_getpeername: case B_recvfrom: case B_recvfrom_nocancel: {
       bool recv = n == B_recvfrom || n == B_recvfrom_nocancel;
       uint64_t dst = a[recv ? 4 : 1], len = a[recv ? 5 : 2];
@@ -390,6 +414,7 @@ bool net_call(int n, const uint64_t* a, Sys* out) {
     case B_getsockopt: case B_setsockopt:
       *out = socket_option(fd, a, n == B_getsockopt);
       return true;
+    case B_listen: *out = host(listen(fd, static_cast<int>(a[1]))); return true;
     case B_necp_open: *out = host(eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK)); return true;
     case B_necp_client_action: *out = necp_action(a); return true;
     default: return false;
