@@ -68,18 +68,23 @@ final class Gpu {
             b.environment().put("HOME", dir.getPath());
             b.environment().put("TMPDIR", new File(dir, "tmp").getPath());
             Process p = b.start();
+            BootLog.line(c, "gpu host starting");
+            BootLog.follow(c, log, "gpu-host.log");
             // It listens once it has its device: a moment where there is one.
             for (int i = 0; i < 150 && p.isAlive(); i++) {
                 if (says(log, "listening on")) {
                     Log.i(TAG, "the GPU's host is up");
+                    BootLog.line(c, "gpu host is up (hardware rendering)");
                     return options(c);
                 }
                 Thread.sleep(100);
             }
             p.destroy();
             Log.w(TAG, "the GPU's host did not start (files/gpu-host.log): drawing on the CPU");
+            BootLog.line(c, "gpu host did not start: drawing on the CPU (see gpu-host.log)");
         } catch (IOException | InterruptedException e) {
             Log.w(TAG, "no GPU's host: drawing on the CPU", e);
+            BootLog.line(c, "gpu host error: " + e);
         }
         return Collections.emptyList();
     }
