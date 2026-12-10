@@ -395,20 +395,8 @@ int32_t method(uint32_t selector, const std::vector<uint64_t>& in, const std::st
     case 34: {  // lookup from a mach port(name) -> lock result
       if (in.empty()) return kIOReturnBadArgument;
       uint64_t id = 0;
-      if (ipc::kobject_of(static_cast<uint32_t>(in[0]), &id) == mig::Kobj::kIoSurface)
-        return lookup(static_cast<uint32_t>(id), struct_out);
-      // A name that is not one of ours: the framebuffer's reference to the scene's
-      // surface, which the display's connection carries as an ordinary right. Answer
-      // with the display surface, the one the caller's SwapEnd names, so the client's
-      // scene update finishes instead of waiting for the watchdog.
-      {
-        shm::Hold h(g->lock);
-        uint32_t newest = 0;
-        for (auto& s : g->s)
-          if (s.used && s.id > newest) newest = s.id;  // (the newest one is the displayed one)
-        if (newest) return lookup(newest, struct_out);
-      }
-      return kIOReturnBadArgument;
+      if (ipc::kobject_of(static_cast<uint32_t>(in[0]), &id) != mig::Kobj::kIoSurface) return kIOReturnBadArgument;
+      return lookup(static_cast<uint32_t>(id), struct_out);
     }
     case 35: {  // create a mach port(id, options) -> name
       if (in.empty()) return kIOReturnBadArgument;
