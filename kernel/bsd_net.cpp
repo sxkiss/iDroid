@@ -123,6 +123,18 @@ Sys open_socket(int domain, int type, int protocol) {
       return Sys::fail(d::EPROTONOSUPPORT_);
     return host(socket(domain == 2 ? AF_INET : AF_INET6, type, protocol));
   }
+  // AF_UNIX: a client of a launchd socket service (libxpc's transport, the settings
+  // app among them) asks for one of these before it can talk to its service. Pair it
+  // with an unread end kept out of the guest's way: connects and sends succeed, and
+  // nothing ever arrives, which is the shape every such client has to cope with.
+  if (domain == 1) {
+    int pair[2];
+    if (socketpair(AF_UNIX, type | SOCK_CLOEXEC, 0, pair)) return Sys::fail(d::err(errno));
+    int keep = fcntl(pair[1], F_DUPFD_CLOEXEC, 900);
+    close(pair[1]);
+    if (keep < 0) { close(pair[0]); return Sys::fail(d::EMFILE_); }
+    return Sys::ok(static_cast<uint64_t>(pair[0]));
+  }
   // PF_SYSTEM: configd needs an event socket even when no events arrive.
   if (domain == 32 && protocol == 1) return host(eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK));
   if (domain == 32 && protocol == 2) {
