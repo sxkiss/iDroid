@@ -94,7 +94,7 @@ final class Gpu {
                 if (!ended) break;
             }
             Log.w(TAG, "no GPU's host (files/gpu-host.log): drawing on the CPU");
-            BootLog.line(c, "gpu host did not start: drawing on the CPU (see gpu-host.log)")
+            BootLog.line(c, "gpu host did not start: drawing on the CPU (see gpu-host.log)");
         } catch (IOException | InterruptedException e) {
             Log.w(TAG, "no GPU's host: drawing on the CPU", e);
             BootLog.line(c, "gpu host error: " + e);
