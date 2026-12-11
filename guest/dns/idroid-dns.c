@@ -39,14 +39,6 @@ static void add_record(xpc_object_t results, const char* name, int type, const v
 }
 
 static void answer(xpc_connection_t peer, xpc_object_t request) {
-  // Every request lands here: log the command and host (stderr is the ikernel log),
-  // so a boot shows which lookups came through the dnssd path at all.
-  const char* dbg_cmd = xpc_dictionary_get_string(request, "command");
-  xpc_object_t dbg_params = xpc_dictionary_get_value(request, "params");
-  const char* dbg_host = dbg_params && xpc_get_type(dbg_params) == XPC_TYPE_DICTIONARY ?
-      xpc_dictionary_get_string(dbg_params, "hostname") : NULL;
-  fprintf(stderr, "idroid-dns: request peer %d command \"%s\" host \"%s\"\n",
-          peer != NULL ? 1 : 0, dbg_cmd ? dbg_cmd : "(null)", dbg_host ? dbg_host : "(null)");
   const char* command = xpc_dictionary_get_string(request, "command");
   xpc_object_t params = xpc_dictionary_get_value(request, "params");
   const char* host = params && xpc_get_type(params) == XPC_TYPE_DICTIONARY ?
