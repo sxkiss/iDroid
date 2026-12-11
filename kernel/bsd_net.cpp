@@ -287,6 +287,9 @@ Sys resolve4(const uint64_t* a) {
   size_t cap = *len;
   if (!vm::range_in_guest(a[2], cap)) return Sys::fail(d::EFAULT_);
   *len = 0;
+  // Which names the Android resolver path sees (stderr is the shared boot log): a boot
+  // with a non-WebKit app's lookup missing here means the app resolved some other way.
+  logf("idroid resolve4: %.*s", static_cast<int>(a[5]), name);
   int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
   if (fd < 0) return Sys::fail(d::err(errno));
   sockaddr_un server{AF_UNIX, "/dev/socket/dnsproxyd"};
