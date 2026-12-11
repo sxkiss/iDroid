@@ -495,6 +495,16 @@ void notify_send_once(uint32_t id) {
   enqueue(id, m);
 }
 
+// Set while task_destroy tears a dead process's ports down: only then do stranded
+// requests bounce (an explicit port-destroy keeps XNU's message-lost semantics). The
+// dying pid rides along, so a request from the exiting process itself does not bounce.
+thread_local bool g_bouncing = false;
+thread_local int32_t g_bouncing_pid = 0;
+struct Bouncing {
+  Bouncing(int32_t pid) { g_bouncing = true; g_bouncing_pid = pid; }
+  ~Bouncing() { g_bouncing = false; g_bouncing_pid = 0; }
+};
+
 void release_right(uint32_t id, uint8_t right) {
   if (!id || id == kDead) return;
   if (right == R_SEND) drop_send(id);
@@ -628,6 +638,15 @@ void kill_port(uint32_t id, bool wake_self) {
   p.recv_task = -1;
   while (Msg* m = p.head) {
     p.head = m->next;
+    // A request stranded in a queue whose receiver just exited: its sender sits in an
+    // unbounded receive (the settings app against a bluetoothd that exits, no bluetooth
+    // hardware to serve) and never gets a reply. End that wait — but only here, on the
+    // task's teardown, and only for a cross-process complex message (XPC's shape), so
+    // the teardown of the boot's short-lived daemons stays message-lost as XNU has it.
+    if (g_bouncing && (m->bits & 0x80000000u) && m->sender_pid > 0 && m->sender_pid != g_bouncing_pid &&
+        m->reply_port && m->reply_port != id && g->ports[m->reply_port].used &&
+        g->ports[m->reply_port].alive)
+      notify_send_once(m->reply_port);
     destroy_msg(m);
   }
   p.tail = nullptr;
@@ -1373,6 +1392,7 @@ void task_destroy(int t) {
   IpcHold h;
   Task& tk = g->tasks[t];
   if (!tk.used) return;
+  Bouncing bounce(tk.pid);
   Entry* tbl = names(t);
   uint32_t hi = tk.name_hi;
   if (hi > kMaxNames) hi = kMaxNames;
