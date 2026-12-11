@@ -628,6 +628,13 @@ void kill_port(uint32_t id, bool wake_self) {
   p.recv_task = -1;
   while (Msg* m = p.head) {
     p.head = m->next;
+    // A request stranded in a dying port's queue: its sender is stuck in a sync wait
+    // (the settings app against a bluetoothd that exited) with nobody left to reply.
+    // End that wait with the send-once notification, the shape every sync waiter copes
+    // with — the reply port lives on, so this reaches the blocked thread directly.
+    if (m->reply_port && m->reply_port != id && g->ports[m->reply_port].used &&
+        g->ports[m->reply_port].alive && m->sender_pid > 0)
+      notify_send_once(m->reply_port);
     destroy_msg(m);
   }
   p.tail = nullptr;
