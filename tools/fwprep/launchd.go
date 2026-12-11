@@ -4,6 +4,7 @@ package main
 
 import (
 	"flag"
+	"sort"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -15,7 +16,7 @@ import (
 // Bump whenever launchdDisabledLabels, launchdDisabledAppExtensions, or
 // launchdCoreKeepLabels changes so existing roots automatically re-prune from
 // launchd.plist.orig on the next `fwprep data`.
-const launchdPruneVersion = "p1-2-v6\n"
+const launchdPruneVersion = "p1-2-v7\n"
 
 // Daemons disabled in /private/var/db/com.apple.xpc.launchd/disabled.plist and removed
 // from /System/Library/xpc/launchd.plist. Covers hardware drivers absent on Android,
@@ -405,6 +406,30 @@ func pruneLaunchdDoc(doc map[string]any) {
 				continue
 			}
 			label, _ := job["Label"].(string)
+			if label == "com.apple.bluetoothd" {
+				// bluetoothd exits (no bluetooth hardware answers its wlan and centauri
+				// matches) the moment a client asks it for the state — the settings
+				// app's tile — and the asker then sits in an unbounded receive. Stand in
+				// for it: the same job keeps its MachServices (the names live in this
+				// job, no need to know them), but the program is the stub, which answers
+				// every message with a connection-level error and never exits.
+				services, _ := job["MachServices"].(map[string]any)
+				var names []string
+				for name := range services {
+					names = append(names, name)
+				}
+				if len(names) > 0 {
+					sort.Strings(names)
+					args := []any{"/usr/libexec/idroid-btd"}
+					for _, name := range names {
+						args = append(args, name)
+					}
+					job["ProgramArguments"] = args
+					delete(job, "Program")
+					job["KeepAlive"] = true
+				}
+				continue
+			}
 			if label == "com.apple.SpringBoard" {
 				// The boot's respring (a language change in the settings, the like) has
 				// SpringBoard's restart manager end the whole UI stack, SpringBoard
@@ -474,6 +499,38 @@ func ensureOwnJobs(root string) error {
 	}
 	want := installerJob()
 	changed := !reflect.DeepEqual(lds[installerJobKey], want)
+	// The bluetoothd job stands the stub in (same MachServices, the stub's program): the
+	// stub answers every message with a connection-level error instead of exiting, so a
+	// client waiting on the bluetooth state gets one. Done here too because a firmware
+	// install replaces the cache (prune runs only then), while this runs at every boot.
+	if stub, err := os.Stat(filepath.Join(root, "usr/libexec/idroid-btd")); err == nil && !stub.IsDir() {
+		for key, rawJob := range lds {
+			job, ok := rawJob.(map[string]any)
+			if !ok || job["Label"] != "com.apple.bluetoothd" {
+				continue
+			}
+			services, _ := job["MachServices"].(map[string]any)
+			var names []string
+			for name := range services {
+				names = append(names, name)
+			}
+			if len(names) > 0 {
+				sort.Strings(names)
+				args := []any{"/usr/libexec/idroid-btd"}
+				for _, name := range names {
+					args = append(args, name)
+				}
+				if !reflect.DeepEqual(job["ProgramArguments"], args) || job["Program"] != nil {
+					job["ProgramArguments"] = args
+					delete(job, "Program")
+					job["KeepAlive"] = true
+					lds[key] = job
+					changed = true
+				}
+				break
+			}
+		}
+	}
 	mdns, _ := lds[mdnsJobKey].(map[string]any)
 	services, _ := mdns["MachServices"].(map[string]any)
 	const service = "com.apple.dnssd.service"

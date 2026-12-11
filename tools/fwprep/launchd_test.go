@@ -109,3 +109,53 @@ func TestDNSJob(t *testing.T) {
 		}
 	}
 }
+
+func TestBluetoothStub(t *testing.T) {
+	root := t.TempDir()
+	cache := filepath.Join(root, "System/Library/xpc/launchd.plist")
+	stub := filepath.Join(root, "usr/libexec/idroid-btd")
+	for _, file := range []string{cache, stub} {
+		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const btService = "com.apple.bluetooth.service"
+	btJob := map[string]any{
+		"Label":            "com.apple.bluetoothd",
+		"Program":          "/usr/sbin/bluetoothd",
+		"UserName":         "root",
+		"RunAtLoad":        true,
+		"KeepAlive":        map[string]any{"SuccessfulExit": false},
+		"MachServices":     map[string]any{btService: true},
+	}
+	if err := writePlist(cache, map[string]any{"LaunchDaemons": map[string]any{
+		"/System/Library/LaunchDaemons/com.apple.bluetoothd.plist": btJob,
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(stub, nil, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := ensureOwnJobs(root); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(cache)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc map[string]any
+	if _, err := plist.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	job := doc["LaunchDaemons"].(map[string]any)["/System/Library/LaunchDaemons/com.apple.bluetoothd.plist"].(map[string]any)
+	if job["Label"] != "com.apple.bluetoothd" || job["Program"] != nil || job["KeepAlive"] != true {
+		t.Fatalf("stub job not rewritten: %#v", job)
+	}
+	args, _ := job["ProgramArguments"].([]any)
+	if len(args) != 2 || args[0] != "/usr/libexec/idroid-btd" || args[1] != btService {
+		t.Fatalf("stub arguments wrong: %#v", args)
+	}
+	if job["MachServices"].(map[string]any)[btService] != true {
+		t.Fatal("stub lost the MachServices name")
+	}
+}
